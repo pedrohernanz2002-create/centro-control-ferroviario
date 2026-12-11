@@ -1,0 +1,13 @@
+import pandas as pd
+df = pd.read_csv("data/raw/estaciones.csv", encoding="latin-1", sep=";", dtype={"CODIGO": str, "CP": str})
+print(df.head())
+print("Filas y columnas:")
+print(df.shape)
+print("\nTipo de cada columna:")
+print(df.dtypes)
+print("\nResumen:")
+df.info()
+print("\nNulos por columna:")
+print(df.isna().sum())
+print("\nFilas duplicadas:")
+print(df.duplicated().sum())
