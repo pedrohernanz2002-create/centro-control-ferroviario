@@ -1,3 +1,7 @@
+UMBRAL_MEDIA = 30
+UMBRAL_GRAVE = 60
+
+
 def limite_anomalo(retrasos):
     q1 = retrasos.quantile(0.25)
     q3 = retrasos.quantile(0.75)
@@ -11,15 +15,15 @@ def trenes_anomalos(df):
 
 
 def nivel_gravedad(minutos):
-    if minutos >= 60:
+    if minutos >= UMBRAL_GRAVE:
         return "grave"
-    elif minutos >= 30:
+    elif minutos >= UMBRAL_MEDIA:
         return "media"
     else:
         return "leve"
 
 
-def resumen_anomalos(df):
+def resumen_anomalos(df, maximo=3):
     """Texto con los trenes de retraso anómalo, del mayor al menor, con su nivel."""
     limite = limite_anomalo(df["delayMinutes"])
     anomalos = trenes_anomalos(df).sort_values("delayMinutes", ascending=False)
@@ -30,14 +34,18 @@ def resumen_anomalos(df):
     peor = anomalos.iloc[0]
     texto = f"Hay {len(anomalos)} trenes con retraso anómalo (límite: {limite} min).\n"
     texto += (
+        f"Niveles de gravedad: leve por debajo de {UMBRAL_MEDIA} min, "
+        f"media de {UMBRAL_MEDIA} a {UMBRAL_GRAVE - 1} min, grave desde {UMBRAL_GRAVE} min.\n"
+    )
+    texto += (
         f"Mayor retraso: tren {peor['trainCode']} "
         f"({peor['originName']} -> {peor['destinationName']}), "
-        f"{peor['delayMinutes']} min, nivel {nivel_gravedad(peor['delayMinutes'])}.\n"
+        f"{peor['delayMinutes']} min, gravedad {nivel_gravedad(peor['delayMinutes'])}.\n"
     )
-    texto += "Lista completa:\n"
-    for _, fila in anomalos.iterrows():
+    texto += f"Los {min(maximo, len(anomalos))} mayores retrasos:\n"
+    for _, fila in anomalos.head(maximo).iterrows():
         texto += (
             f"- Tren {fila['trainCode']} ({fila['originName']} -> {fila['destinationName']}): "
-            f"{fila['delayMinutes']} min, nivel {nivel_gravedad(fila['delayMinutes'])}\n"
+            f"{fila['delayMinutes']} min, gravedad {nivel_gravedad(fila['delayMinutes'])}\n"
         )
     return texto
