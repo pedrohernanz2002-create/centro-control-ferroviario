@@ -1,26 +1,33 @@
+import time
+
 from langchain_ollama import ChatOllama
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 from herramientas import consultar_trenes_anomalos, clasificar_retraso, buscar_protocolo
 from guardrails import comprobar_pregunta, comprobar_respuesta
+from monitorizacion import registrar
 
 HERRAMIENTAS = [consultar_trenes_anomalos, clasificar_retraso, buscar_protocolo]
 POR_NOMBRE = {h.name: h for h in HERRAMIENTAS}
 MAX_ITER = 5
 
-SISTEMA = ("Eres un asistente de un centro de control ferroviario. "
+SISTEMA = (
+    "Eres un asistente de un centro de control ferroviario. "
     "Usa las herramientas para obtener datos y protocolos; no inventes cifras. "
     "Usa una sola herramienta en cada paso y espera su resultado antes de elegir la siguiente. "
     "Cuando una herramienta devuelva datos, básate en ellos y copia las cifras tal cual. "
     "No expliques los niveles con tus palabras: usa los de los datos. "
     "Si una herramienta devuelve un error o no hay datos, dilo. "
-    "Responde en español y de forma breve.")
+    "Responde en español y de forma breve."
+)
 
 
-def preguntar_agente(pregunta):
+def _ejecutar(pregunta, evento):
     # Guardrail de entrada: antes de llamar al modelo
     permitida, motivo = comprobar_pregunta(pregunta)
     if not permitida:
         print(f"[guardrail] pregunta rechazada: {motivo}")
+        evento["resultado"] = "bloqueo_entrada"
+        evento["motivo"] = motivo
         return motivo
 
     llm = ChatOllama(
@@ -38,8 +45,10 @@ def preguntar_agente(pregunta):
             correcta, sospechosos = comprobar_respuesta(respuesta.content, datos)
             if not correcta:
                 print(f"[guardrail] cifras no respaldadas: {sospechosos}")
-                print(f"[respuesta descartada] {respuesta.content}")
+                evento["resultado"] = "bloqueo_salida"
+                evento["cifras_sospechosas"] = sospechosos
                 return "No puedo confirmar algunas cifras de la respuesta. Consulta los datos directamente."
+            evento["resultado"] = "ok"
             return respuesta.content
 
         for n, llamada in enumerate(respuesta.tool_calls):
@@ -51,14 +60,31 @@ def preguntar_agente(pregunta):
                 resultado = "Herramienta no permitida."
             else:
                 print(f"[herramienta] {llamada['name']} {llamada['args']}")
+                evento["herramientas"].append(llamada["name"])
                 try:
                     resultado = POR_NOMBRE[llamada["name"]].invoke(llamada["args"])
                 except Exception as error:
+                    evento["errores_herramienta"] += 1
                     resultado = f"Error al ejecutar la herramienta: {error}"
             datos += "\n" + str(resultado)
             mensajes.append(ToolMessage(content=str(resultado), tool_call_id=llamada["id"]))
 
+    evento["resultado"] = "max_pasos"
     return "He alcanzado el máximo de pasos sin poder responder."
+
+
+def preguntar_agente(pregunta):
+    inicio = time.perf_counter()
+    evento = {
+        "pregunta": pregunta[:200],
+        "resultado": "",
+        "herramientas": [],
+        "errores_herramienta": 0,
+    }
+    respuesta = _ejecutar(pregunta, evento)
+    evento["duracion_s"] = round(time.perf_counter() - inicio, 1)
+    registrar(evento)
+    return respuesta
 
 
 if __name__ == "__main__":
