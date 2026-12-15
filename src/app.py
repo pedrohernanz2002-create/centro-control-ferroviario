@@ -1,22 +1,18 @@
 import streamlit as st
 
-from datos_trenes import obtener_flota
+from datos_trenes import obtener_flota, edad_datos_s
 from analisis import trenes_anomalos, limite_anomalo, nivel_gravedad, UMBRAL_GRAVE
 from agente import preguntar_agente
 from panel_metricas import mostrar_metricas
 
+COLORES = {"leve": "#1f77b4", "media": "#ff9800", "grave": "#d62728"}
+
 st.set_page_config(page_title="Centro de control ferroviario", layout="wide")
-
-
-@st.cache_data(ttl=60)
-def cargar_flota():
-    return obtener_flota()
-
 
 st.title("Centro de control ferroviario")
 st.caption("Datos: Renfe, ADIF y RadarDeTrenes")
 
-df = cargar_flota()
+df = obtener_flota()
 limite = limite_anomalo(df["delayMinutes"])
 anomalos = trenes_anomalos(df).sort_values("delayMinutes", ascending=False)
 
@@ -24,6 +20,14 @@ col1, col2, col3 = st.columns(3)
 col1.metric("Trenes en circulación", len(df))
 col2.metric("Con retraso anómalo", len(anomalos))
 col3.metric("Límite de anomalía (min)", round(limite, 1))
+
+st.caption("Calidad del dato")
+d1, d2, d3 = st.columns(3)
+desactualizados = int(df["stale"].fillna(False).astype(bool).sum())
+sin_coordenadas = int(df[["latitude", "longitude"]].isna().any(axis=1).sum())
+d1.metric("Posición desactualizada", desactualizados)
+d2.metric("Sin coordenadas", sin_coordenadas)
+d3.metric("Datos descargados hace (s)", round(edad_datos_s()))
 
 st.subheader("Alertas")
 graves = anomalos[anomalos["delayMinutes"] >= UMBRAL_GRAVE]
@@ -42,9 +46,27 @@ st.dataframe(anomalos[columnas], hide_index=True)
 
 st.subheader("Mapa de trenes")
 posiciones = df.dropna(subset=["latitude", "longitude"])
-st.map(posiciones, latitude="latitude", longitude="longitude")
+# Solo los trenes dentro de España (rectángulo aproximado) para que el mapa no se aleje
+en_espana = posiciones[
+    posiciones["latitude"].between(35, 45) & posiciones["longitude"].between(-10, 5)
+].copy()
+en_espana["color"] = en_espana["delayMinutes"].fillna(0).map(
+    lambda minutos: COLORES[nivel_gravedad(minutos)]
+)
+st.map(en_espana, latitude="latitude", longitude="longitude", color="color", size=5000, zoom=5)
+st.caption(
+    f"Azul: leve (menos de 30 min) · Naranja: media (30-59) · Rojo: grave (60 o más). "
+    f"Trenes fuera del mapa: {len(df) - len(en_espana)}."
+)
 
 st.subheader("Pregunta al asistente")
+if "mensajes" not in st.session_state:
+    st.session_state.mensajes = []
+
+for mensaje in st.session_state.mensajes:
+    with st.chat_message(mensaje["rol"]):
+        st.write(mensaje["texto"])
+
 pregunta = st.chat_input("Escribe tu pregunta sobre trenes, retrasos o protocolos")
 if pregunta:
     with st.chat_message("user"):
@@ -53,5 +75,7 @@ if pregunta:
         with st.spinner("Consultando..."):
             respuesta = preguntar_agente(pregunta)
         st.write(respuesta)
+    st.session_state.mensajes.append({"rol": "user", "texto": pregunta})
+    st.session_state.mensajes.append({"rol": "assistant", "texto": respuesta})
 
 mostrar_metricas()
