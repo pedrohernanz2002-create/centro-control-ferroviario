@@ -3,3 +3,4 @@
 __pycache__/
 outputs/
 data/raw/flota_*.csv
+chroma_db/
