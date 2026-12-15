@@ -21,7 +21,7 @@ HERRAMIENTAS = [
 ]
 POR_NOMBRE = {h.name: h for h in HERRAMIENTAS}
 # Herramientas cuyo resultado ya es la respuesta final: el modelo no la reescribe
-DIRECTAS = {"clasificar_retraso", "que_hacer_ante_retraso", "consultar_corredores_afectados"}
+DIRECTAS = {"clasificar_retraso", "que_hacer_ante_retraso", "consultar_corredores_afectados", "consultar_trenes_anomalos"}
 MAX_ITER = 5
 MARCA_FUENTES = "Fuentes consultadas:"
 

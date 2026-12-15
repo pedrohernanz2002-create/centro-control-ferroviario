@@ -63,7 +63,7 @@ def que_hacer_ante_retraso(minutos: int) -> str:
     nivel = nivel_gravedad(minutos)
     pregunta = (
         f"Soy operador del centro de control. Un tren lleva {minutos} minutos "
-        f"de retraso, de nivel {nivel}. ¿Qué debo hacer y a quién debo avisar?"
+        f"de retraso, de nivel {nivel}. ¿Cuáles son todos los pasos que debo seguir, en orden, y a quién debo avisar?"
     )
     protocolo = buscar_protocolo.invoke({"pregunta": pregunta})
     return f"Nivel de gravedad: {nivel}.\n{protocolo}"
