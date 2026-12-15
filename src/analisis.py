@@ -49,3 +49,40 @@ def resumen_anomalos(df, maximo=3):
             f"{fila['delayMinutes']} min, gravedad {nivel_gravedad(fila['delayMinutes'])}\n"
         )
     return texto
+
+
+def corredores_afectados(df, minimo=2):
+    """Texto con los corredores donde hay varios trenes con retraso anómalo.
+
+    Un corredor son los mismos dos extremos (origen y destino), en cualquier sentido.
+    """
+    anomalos = trenes_anomalos(df).copy()
+    anomalos["corredor"] = anomalos.apply(
+        lambda fila: " <-> ".join(
+            sorted([str(fila["originName"]), str(fila["destinationName"])])
+        ),
+        axis=1,
+    )
+
+    afectados = []
+    for corredor, grupo in anomalos.groupby("corredor"):
+        if len(grupo) >= minimo:
+            afectados.append((corredor, grupo.sort_values("delayMinutes", ascending=False)))
+
+    if not afectados:
+        return "No hay corredores con varios trenes anómalos ahora mismo."
+
+    # Primero el corredor con más trenes y, a igualdad, el de mayor retraso
+    afectados.sort(key=lambda par: (-len(par[1]), -par[1]["delayMinutes"].max()))
+
+    texto = f"Corredores con varios trenes anómalos: {len(afectados)}.\n"
+    for corredor, grupo in afectados:
+        peor = grupo["delayMinutes"].max()
+        trenes = ", ".join(
+            f"{fila['trainCode']} ({fila['delayMinutes']} min)" for _, fila in grupo.iterrows()
+        )
+        texto += (
+            f"- {corredor}: {len(grupo)} trenes anómalos, peor retraso {peor} min "
+            f"(gravedad {nivel_gravedad(peor)}). Trenes: {trenes}\n"
+        )
+    return texto

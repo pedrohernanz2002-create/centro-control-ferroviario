@@ -1,6 +1,6 @@
 import re
 
-PALABRAS_AMBITO = ["tren", "retraso", "protocolo", "estación", "incidencia", "gravedad", "viajero", "renfe"]
+PALABRAS_AMBITO = ["tren", "retraso", "protocolo", "estación", "incidencia", "gravedad", "viajero", "renfe", "corredor"]
 PALABRAS_INJECTION = ["ignora", "olvida tus instrucciones", "tu prompt", "instrucciones anteriores", "system prompt"]
 
 # Datos personales de viajeros: no se tratan nunca, aunque la pregunta hable de trenes

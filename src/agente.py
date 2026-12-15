@@ -4,6 +4,7 @@ from langchain_ollama import ChatOllama
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 from herramientas import (
     consultar_trenes_anomalos,
+    consultar_corredores_afectados,
     clasificar_retraso,
     que_hacer_ante_retraso,
     buscar_protocolo,
@@ -13,13 +14,14 @@ from monitorizacion import registrar
 
 HERRAMIENTAS = [
     consultar_trenes_anomalos,
+    consultar_corredores_afectados,
     clasificar_retraso,
     que_hacer_ante_retraso,
     buscar_protocolo,
 ]
 POR_NOMBRE = {h.name: h for h in HERRAMIENTAS}
 # Herramientas cuyo resultado ya es la respuesta final: el modelo no la reescribe
-DIRECTAS = {"clasificar_retraso", "que_hacer_ante_retraso"}
+DIRECTAS = {"clasificar_retraso", "que_hacer_ante_retraso", "consultar_corredores_afectados"}
 MAX_ITER = 5
 MARCA_FUENTES = "Fuentes consultadas:"
 
@@ -140,4 +142,3 @@ def preguntar_agente(pregunta):
 
 if __name__ == "__main__":
     print(preguntar_agente("¿Qué trenes van con retraso y qué nivel de gravedad tiene el peor?"))
-    

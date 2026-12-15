@@ -1,7 +1,13 @@
 from langchain_core.tools import tool
 
 from datos_trenes import obtener_flota
-from analisis import resumen_anomalos, nivel_gravedad, UMBRAL_MEDIA, UMBRAL_GRAVE
+from analisis import (
+    resumen_anomalos,
+    corredores_afectados,
+    nivel_gravedad,
+    UMBRAL_MEDIA,
+    UMBRAL_GRAVE,
+)
 from responder_rag import responder
 
 
@@ -9,9 +15,21 @@ from responder_rag import responder
 def consultar_trenes_anomalos() -> str:
     """Consulta en directo los trenes con retraso anómalo (datos de la API) y devuelve
     un resumen con el peor tren y los mayores retrasos, cada uno con su gravedad.
-    Úsala cuando pregunten qué trenes van con retraso o cuál es el peor."""
+    Úsala cuando pregunten qué trenes van con retraso o cuál es el peor.
+    Si preguntan por corredores o por varios servicios de una misma ruta, usa
+    consultar_corredores_afectados."""
     df = obtener_flota()
     return resumen_anomalos(df)
+
+
+@tool
+def consultar_corredores_afectados() -> str:
+    """Consulta en directo si hay corredores (mismo origen y destino, en cualquier
+    sentido) con varios trenes de retraso anómalo, es decir, una posible incidencia que
+    afecta a varios servicios. Úsala cuando pregunten por corredores, por rutas con
+    varios trenes retrasados o por incidencias que afectan a varios servicios."""
+    df = obtener_flota()
+    return corredores_afectados(df)
 
 
 @tool
