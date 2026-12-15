@@ -9,6 +9,7 @@ from monitorizacion import registrar
 HERRAMIENTAS = [consultar_trenes_anomalos, clasificar_retraso, buscar_protocolo]
 POR_NOMBRE = {h.name: h for h in HERRAMIENTAS}
 MAX_ITER = 5
+MARCA_FUENTES = "Fuentes consultadas:"
 
 SISTEMA = (
     "Eres un asistente de un centro de control ferroviario. "
@@ -35,6 +36,7 @@ def _ejecutar(pregunta, evento):
     ).bind_tools(HERRAMIENTAS)
     mensajes = [SystemMessage(content=SISTEMA), HumanMessage(content=pregunta)]
     datos = pregunta  # todo lo que respalda las cifras de la respuesta
+    fuentes = ""  # las fuentes las añade el código, no el modelo
 
     for paso in range(MAX_ITER):
         respuesta = llm.invoke(mensajes)
@@ -49,6 +51,9 @@ def _ejecutar(pregunta, evento):
                 evento["cifras_sospechosas"] = sospechosos
                 return "No puedo confirmar algunas cifras de la respuesta. Consulta los datos directamente."
             evento["resultado"] = "ok"
+            evento["con_fuentes"] = bool(fuentes)
+            if fuentes:
+                return f"{respuesta.content}\n\n{MARCA_FUENTES}\n\n{fuentes}"
             return respuesta.content
 
         for n, llamada in enumerate(respuesta.tool_calls):
@@ -66,8 +71,11 @@ def _ejecutar(pregunta, evento):
                 except Exception as error:
                     evento["errores_herramienta"] += 1
                     resultado = f"Error al ejecutar la herramienta: {error}"
-            datos += "\n" + str(resultado)
-            mensajes.append(ToolMessage(content=str(resultado), tool_call_id=llamada["id"]))
+            resultado = str(resultado)
+            if MARCA_FUENTES in resultado:
+                fuentes = resultado.split(MARCA_FUENTES)[-1].strip()
+            datos += "\n" + resultado
+            mensajes.append(ToolMessage(content=resultado, tool_call_id=llamada["id"]))
 
     evento["resultado"] = "max_pasos"
     return "He alcanzado el máximo de pasos sin poder responder."

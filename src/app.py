@@ -3,6 +3,7 @@ import streamlit as st
 from datos_trenes import obtener_flota
 from analisis import trenes_anomalos, limite_anomalo, nivel_gravedad, UMBRAL_GRAVE
 from agente import preguntar_agente
+from panel_metricas import mostrar_metricas
 
 st.set_page_config(page_title="Centro de control ferroviario", layout="wide")
 
@@ -52,3 +53,5 @@ if pregunta:
         with st.spinner("Consultando..."):
             respuesta = preguntar_agente(pregunta)
         st.write(respuesta)
+
+mostrar_metricas()
