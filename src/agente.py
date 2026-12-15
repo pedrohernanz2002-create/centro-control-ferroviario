@@ -2,12 +2,24 @@ import time
 
 from langchain_ollama import ChatOllama
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
-from herramientas import consultar_trenes_anomalos, clasificar_retraso, buscar_protocolo
+from herramientas import (
+    consultar_trenes_anomalos,
+    clasificar_retraso,
+    que_hacer_ante_retraso,
+    buscar_protocolo,
+)
 from guardrails import comprobar_pregunta, comprobar_respuesta
 from monitorizacion import registrar
 
-HERRAMIENTAS = [consultar_trenes_anomalos, clasificar_retraso, buscar_protocolo]
+HERRAMIENTAS = [
+    consultar_trenes_anomalos,
+    clasificar_retraso,
+    que_hacer_ante_retraso,
+    buscar_protocolo,
+]
 POR_NOMBRE = {h.name: h for h in HERRAMIENTAS}
+# Herramientas cuyo resultado ya es la respuesta final: el modelo no la reescribe
+DIRECTAS = {"clasificar_retraso", "que_hacer_ante_retraso"}
 MAX_ITER = 5
 MARCA_FUENTES = "Fuentes consultadas:"
 
@@ -20,6 +32,22 @@ SISTEMA = (
     "Si una herramienta devuelve un error o no hay datos, dilo. "
     "Responde en español y de forma breve."
 )
+
+
+def _es_negativa(texto):
+    """True si el texto dice que no hay información (no tiene sentido citar fuentes)."""
+    texto = texto.lower()
+    return "no tengo información" in texto or "lo siento" in texto
+
+
+def _con_fuentes(texto):
+    """Deja las fuentes con formato de lista, salvo que el texto sea una negativa."""
+    if MARCA_FUENTES not in texto:
+        return texto
+    cuerpo, fuentes = texto.split(MARCA_FUENTES, 1)
+    if _es_negativa(cuerpo):
+        return cuerpo.strip()
+    return f"{cuerpo.strip()}\n\n{MARCA_FUENTES}\n\n{fuentes.strip()}"
 
 
 def _ejecutar(pregunta, evento):
@@ -51,12 +79,16 @@ def _ejecutar(pregunta, evento):
                 evento["cifras_sospechosas"] = sospechosos
                 return "No puedo confirmar algunas cifras de la respuesta. Consulta los datos directamente."
             evento["resultado"] = "ok"
-            evento["con_fuentes"] = bool(fuentes)
-            if fuentes:
+            negativa = _es_negativa(respuesta.content)
+            con_fuentes = bool(fuentes) and not negativa
+            evento["negativa"] = negativa
+            evento["con_fuentes"] = con_fuentes
+            if con_fuentes:
                 return f"{respuesta.content}\n\n{MARCA_FUENTES}\n\n{fuentes}"
             return respuesta.content
 
         for n, llamada in enumerate(respuesta.tool_calls):
+            error = False
             if n > 0:
                 print(f"[no ejecutada] {llamada['name']} {llamada['args']}")
                 resultado = "No ejecutada: usa una sola herramienta por paso y espera su resultado."
@@ -68,10 +100,21 @@ def _ejecutar(pregunta, evento):
                 evento["herramientas"].append(llamada["name"])
                 try:
                     resultado = POR_NOMBRE[llamada["name"]].invoke(llamada["args"])
-                except Exception as error:
+                except Exception as fallo:
                     evento["errores_herramienta"] += 1
-                    resultado = f"Error al ejecutar la herramienta: {error}"
+                    error = True
+                    resultado = f"Error al ejecutar la herramienta: {fallo}"
             resultado = str(resultado)
+
+            # Respuesta directa: el resultado de la herramienta ya es la respuesta
+            if n == 0 and llamada["name"] in DIRECTAS and not error:
+                final = _con_fuentes(resultado)
+                evento["resultado"] = "ok"
+                evento["respuesta_directa"] = True
+                evento["negativa"] = _es_negativa(final)
+                evento["con_fuentes"] = MARCA_FUENTES in final
+                return final
+
             if MARCA_FUENTES in resultado:
                 fuentes = resultado.split(MARCA_FUENTES)[-1].strip()
             datos += "\n" + resultado
@@ -97,3 +140,4 @@ def preguntar_agente(pregunta):
 
 if __name__ == "__main__":
     print(preguntar_agente("¿Qué trenes van con retraso y qué nivel de gravedad tiene el peor?"))
+    

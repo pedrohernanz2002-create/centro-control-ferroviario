@@ -1,7 +1,7 @@
 from langchain_core.tools import tool
 
 from datos_trenes import obtener_flota
-from analisis import resumen_anomalos, nivel_gravedad
+from analisis import resumen_anomalos, nivel_gravedad, UMBRAL_MEDIA, UMBRAL_GRAVE
 from responder_rag import responder
 
 
@@ -26,13 +26,26 @@ def buscar_protocolo(pregunta: str) -> str:
 
 @tool
 def clasificar_retraso(minutos: int) -> str:
-    """Úsala SOLO cuando el usuario escriba cuántos minutos de retraso lleva un tren
-    y pregunte qué nivel tiene o qué debe hacer. Calcula el nivel de gravedad y
-    devuelve también los pasos del protocolo para ese nivel."""
+    """Úsala cuando el usuario escriba cuántos minutos de retraso lleva un tren y
+    pregunte SOLO qué nivel de gravedad tiene. Devuelve el nivel calculado.
+    Si además pregunta qué hacer o qué pasos seguir, usa que_hacer_ante_retraso."""
+    nivel = nivel_gravedad(minutos)
+    return (
+        f"Un retraso de {minutos} minutos tiene gravedad {nivel}. "
+        f"(Niveles: leve, menos de {UMBRAL_MEDIA} minutos; media, de {UMBRAL_MEDIA} "
+        f"a {UMBRAL_GRAVE - 1}; grave, {UMBRAL_GRAVE} o más.)"
+    )
+
+
+@tool
+def que_hacer_ante_retraso(minutos: int) -> str:
+    """Úsala cuando el usuario escriba cuántos minutos de retraso lleva un tren y
+    pregunte qué hacer, cómo actuar o qué pasos seguir. Devuelve el nivel de gravedad
+    y los pasos del protocolo con sus fuentes."""
     nivel = nivel_gravedad(minutos)
     pregunta = (
         f"Soy operador del centro de control. Un tren lleva {minutos} minutos "
-        f"de retraso, de nivel {nivel}. ¿Qué debo hacer?"
+        f"de retraso, de nivel {nivel}. ¿Qué debo hacer y a quién debo avisar?"
     )
     protocolo = buscar_protocolo.invoke({"pregunta": pregunta})
     return f"Nivel de gravedad: {nivel}.\n{protocolo}"
