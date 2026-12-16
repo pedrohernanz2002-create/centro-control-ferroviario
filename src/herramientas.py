@@ -8,6 +8,7 @@ from analisis import (
     UMBRAL_MEDIA,
     UMBRAL_GRAVE,
 )
+from protocolo import pasos_por_nivel
 from responder_rag import responder
 
 
@@ -61,9 +62,4 @@ def que_hacer_ante_retraso(minutos: int) -> str:
     pregunte qué hacer, cómo actuar o qué pasos seguir. Devuelve el nivel de gravedad
     y los pasos del protocolo con sus fuentes."""
     nivel = nivel_gravedad(minutos)
-    pregunta = (
-        f"Soy operador del centro de control. Un tren lleva {minutos} minutos "
-        f"de retraso, de nivel {nivel}. ¿Qué debo hacer y a quién debo avisar?"
-    )
-    protocolo = buscar_protocolo.invoke({"pregunta": pregunta})
-    return f"Nivel de gravedad: {nivel}.\n{protocolo}"
+    return f"Nivel de gravedad: {nivel}.\n{pasos_por_nivel(nivel)}"
