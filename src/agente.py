@@ -2,6 +2,8 @@ import time
 
 from langchain_ollama import ChatOllama
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
+
+import configuracion
 from herramientas import (
     consultar_trenes_anomalos,
     consultar_corredores_afectados,
@@ -96,7 +98,11 @@ def _ejecutar(pregunta, evento, config=None):
             evento["errores_herramienta"] += 1
 
     llm = ChatOllama(
-        model="llama3.2:3b", temperature=0, num_gpu=0, num_ctx=4096
+        model=configuracion.MODELO_LLM,
+        base_url=configuracion.OLLAMA_URL,
+        temperature=0,
+        num_gpu=configuracion.NUM_GPU,
+        num_ctx=configuracion.NUM_CTX,
     ).bind_tools(HERRAMIENTAS)
     mensajes = [SystemMessage(content=SISTEMA), HumanMessage(content=pregunta)]
     datos = pregunta  # todo lo que respalda las cifras de la respuesta

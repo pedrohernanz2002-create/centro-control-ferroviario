@@ -1,8 +1,9 @@
-from pathlib import Path
 import chromadb
 from chromadb.utils import embedding_functions
 
-DOCS = Path("docs")
+import configuracion
+
+DOCS = configuracion.CARPETA_DOCS
 
 
 def trocear(texto):
@@ -26,9 +27,11 @@ for ruta in sorted(DOCS.glob("*.md")):
         metadatos.append({"titulo": t["titulo"], "archivo": ruta.name,
                           "seccion": t["seccion"], "fuente": t["fuente"]})
 
-cliente = chromadb.PersistentClient(path="chroma_db")
+cliente = chromadb.PersistentClient(path=configuracion.RUTA_CHROMA)
 embeddings = embedding_functions.OllamaEmbeddingFunction(
-    url="http://localhost:11434/api/embeddings", model_name="bge-m3")
+    url=f"{configuracion.OLLAMA_URL}/api/embeddings",
+    model_name=configuracion.MODELO_EMBEDDINGS,
+)
 coleccion = cliente.get_or_create_collection(
     "protocolos", embedding_function=embeddings, metadata={"hnsw:space": "cosine"})
 

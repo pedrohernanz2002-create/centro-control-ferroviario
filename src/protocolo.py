@@ -2,6 +2,8 @@ import re
 
 import chromadb
 
+import configuracion
+
 TITULO_PROTOCOLO = "Protocolo de actuación ante un retraso grande (documento ficticio)"
 MARCA_FUENTES = "Fuentes consultadas:"
 
@@ -20,7 +22,8 @@ APARTADOS = {
 
 def cargar_secciones():
     """Lee de la base vectorial las secciones del protocolo: {"3. Pasos...": texto}."""
-    coleccion = chromadb.PersistentClient(path="chroma_db").get_collection("protocolos")
+    cliente = chromadb.PersistentClient(path=configuracion.RUTA_CHROMA)
+    coleccion = cliente.get_collection("protocolos")
     resultado = coleccion.get(where={"titulo": TITULO_PROTOCOLO})
     return {m["seccion"]: d for d, m in zip(resultado["documents"], resultado["metadatas"])}
 

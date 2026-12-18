@@ -4,15 +4,18 @@ from datetime import datetime
 import pandas as pd
 import requests
 
-URL = "https://radardetrenes.com/api/v1/fleet"
-SEGUNDOS_CACHE = 60  # la API admite 10 peticiones por minuto
+import configuracion
+
+URL = configuracion.URL_FLOTA
+SEGUNDOS_CACHE = configuracion.SEGUNDOS_CACHE
 
 # Memoria compartida por todo el programa (panel y agente)
 _cache = {"momento": None, "df": None}
 
 
 def obtener_flota():
-    """Devuelve la flota en directo. Reutiliza la última descarga si tiene menos de 60 s."""
+    """Devuelve la flota en directo. Reutiliza la última descarga si es reciente
+    (menos de SEGUNDOS_CACHE segundos; 60 por defecto)."""
     ahora = time.time()
     if _cache["df"] is not None and ahora - _cache["momento"] < SEGUNDOS_CACHE:
         return _cache["df"].copy()
@@ -34,7 +37,8 @@ def edad_datos_s():
 
 
 def guardar_captura(df):
+    """Guarda la flota en la carpeta de capturas (data/raw por defecto)."""
     ahora = datetime.now().strftime("%Y-%m-%d_%H-%M")
-    ruta = f"data/raw/flota_{ahora}.csv"
+    ruta = configuracion.CARPETA_CAPTURAS / f"flota_{ahora}.csv"
     df.to_csv(ruta, index=False)
-    return ruta
+    return str(ruta)

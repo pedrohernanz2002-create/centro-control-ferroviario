@@ -3,6 +3,8 @@ from chromadb.utils.embedding_functions import OllamaEmbeddingFunction
 from langchain_ollama import ChatOllama
 from langchain_core.messages import SystemMessage, HumanMessage
 
+import configuracion
+
 SISTEMA = (
     "Eres un asistente de un centro de control ferroviario. "
     "Responde usando SOLO la información del CONTEXTO. "
@@ -17,10 +19,10 @@ SISTEMA = (
 
 def responder(pregunta, solo_protocolos=True, k=6):
     """Busca fragmentos relevantes y devuelve (respuesta, lista de fuentes)."""
-    cliente = chromadb.PersistentClient(path="chroma_db")
+    cliente = chromadb.PersistentClient(path=configuracion.RUTA_CHROMA)
     embeddings = OllamaEmbeddingFunction(
-        url="http://localhost:11434/api/embeddings",
-        model_name="bge-m3",
+        url=f"{configuracion.OLLAMA_URL}/api/embeddings",
+        model_name=configuracion.MODELO_EMBEDDINGS,
     )
     coleccion = cliente.get_collection(name="protocolos", embedding_function=embeddings)
 
@@ -37,7 +39,13 @@ def responder(pregunta, solo_protocolos=True, k=6):
         contexto += f"[Fuente: {meta['titulo']} - {meta['seccion']}]\n{texto}\n\n"
 
     usuario = f"CONTEXTO:\n{contexto}\nPREGUNTA: {pregunta}"
-    llm = ChatOllama(model="llama3.2:3b", temperature=0, num_gpu=0)
+    # Sin num_ctx, como hasta ahora: usa la ventana de contexto por defecto de Ollama
+    llm = ChatOllama(
+        model=configuracion.MODELO_LLM,
+        base_url=configuracion.OLLAMA_URL,
+        temperature=0,
+        num_gpu=configuracion.NUM_GPU,
+    )
     respuesta = llm.invoke([SystemMessage(content=SISTEMA), HumanMessage(content=usuario)])
 
     fuentes = [f"{meta['titulo']} - {meta['seccion']}" for _, meta in pares]
