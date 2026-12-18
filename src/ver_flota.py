@@ -1,4 +1,3 @@
-from datos_trenes import obtener_flota
 from analisis import limite_anomalo , trenes_anomalos
 from datos_trenes import obtener_flota, guardar_captura
 
