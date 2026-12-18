@@ -38,7 +38,7 @@ def buscar_protocolo(pregunta: str) -> str:
     """Busca en los protocolos del centro de control qué hacer ante una situación
     (pasos del operador, avisos, derechos de los pasajeros). Devuelve la respuesta
     y las fuentes consultadas."""
-    respuesta, fuentes = responder(pregunta)
+    respuesta, fuentes = responder(pregunta, solo_protocolos=False)
     lista = "\n".join(f"- {fuente}" for fuente in fuentes)
     return f"{respuesta}\n\nFuentes consultadas:\n{lista}"
 
