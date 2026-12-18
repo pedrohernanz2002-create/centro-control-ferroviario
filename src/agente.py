@@ -11,6 +11,7 @@ from herramientas import (
 )
 from guardrails import comprobar_pregunta, comprobar_respuesta
 from monitorizacion import registrar
+from reglas import minutos_para_protocolo
 
 HERRAMIENTAS = [
     consultar_trenes_anomalos,
@@ -52,6 +53,16 @@ def _con_fuentes(texto):
     return f"{cuerpo.strip()}\n\n{MARCA_FUENTES}\n\n{fuentes.strip()}"
 
 
+def _respuesta_directa(resultado, evento):
+    """Cierra el evento y devuelve el resultado de la herramienta como respuesta final."""
+    final = _con_fuentes(resultado)
+    evento["resultado"] = "ok"
+    evento["respuesta_directa"] = True
+    evento["negativa"] = _es_negativa(final)
+    evento["con_fuentes"] = MARCA_FUENTES in final
+    return final
+
+
 def _ejecutar(pregunta, evento):
     # Guardrail de entrada: antes de llamar al modelo
     permitida, motivo = comprobar_pregunta(pregunta)
@@ -60,6 +71,21 @@ def _ejecutar(pregunta, evento):
         evento["resultado"] = "bloqueo_entrada"
         evento["motivo"] = motivo
         return motivo
+
+    # Regla en código: si da los minutos y pide cómo actuar, no hace falta el modelo
+    minutos = minutos_para_protocolo(pregunta)
+    if minutos is not None:
+        nombre = que_hacer_ante_retraso.name
+        print(f"[regla] {nombre} {{'minutos': {minutos}}}")
+        evento["herramientas"].append(nombre)
+        evento["eleccion"] = "regla"
+        try:
+            resultado = str(que_hacer_ante_retraso.invoke({"minutos": minutos}))
+            return _respuesta_directa(resultado, evento)
+        except Exception as fallo:
+            # Si la herramienta falla, se sigue por el camino normal, con el modelo
+            print(f"[error] {nombre}: {fallo}")
+            evento["errores_herramienta"] += 1
 
     llm = ChatOllama(
         model="llama3.2:3b", temperature=0, num_gpu=0, num_ctx=4096
@@ -100,6 +126,7 @@ def _ejecutar(pregunta, evento):
             else:
                 print(f"[herramienta] {llamada['name']} {llamada['args']}")
                 evento["herramientas"].append(llamada["name"])
+                evento["eleccion"] = "modelo"
                 try:
                     resultado = POR_NOMBRE[llamada["name"]].invoke(llamada["args"])
                 except Exception as fallo:
@@ -110,12 +137,7 @@ def _ejecutar(pregunta, evento):
 
             # Respuesta directa: el resultado de la herramienta ya es la respuesta
             if n == 0 and llamada["name"] in DIRECTAS and not error:
-                final = _con_fuentes(resultado)
-                evento["resultado"] = "ok"
-                evento["respuesta_directa"] = True
-                evento["negativa"] = _es_negativa(final)
-                evento["con_fuentes"] = MARCA_FUENTES in final
-                return final
+                return _respuesta_directa(resultado, evento)
 
             if MARCA_FUENTES in resultado:
                 fuentes = resultado.split(MARCA_FUENTES)[-1].strip()
