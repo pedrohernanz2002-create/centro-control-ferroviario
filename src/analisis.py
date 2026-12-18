@@ -1,5 +1,9 @@
+import pandas as pd
+
 UMBRAL_MEDIA = 30
 UMBRAL_GRAVE = 60
+
+COLUMNAS_CORREDORES = ["corredor", "trenes", "peor_retraso", "gravedad", "detalle"]
 
 
 def limite_anomalo(retrasos):
@@ -51,12 +55,17 @@ def resumen_anomalos(df, maximo=3):
     return texto
 
 
-def corredores_afectados(df, minimo=2):
-    """Texto con los corredores donde hay varios trenes con retraso anómalo.
+def tabla_corredores(df, minimo=2):
+    """Tabla con los corredores donde hay varios trenes con retraso anómalo.
 
     Un corredor son los mismos dos extremos (origen y destino), en cualquier sentido.
+    Primero el corredor con más trenes y, a igualdad, el de mayor retraso.
+    La usan el panel (como tabla) y el agente (como texto, en corredores_afectados).
     """
     anomalos = trenes_anomalos(df).copy()
+    if anomalos.empty:
+        return pd.DataFrame(columns=COLUMNAS_CORREDORES)
+
     anomalos["corredor"] = anomalos.apply(
         lambda fila: " <-> ".join(
             sorted([str(fila["originName"]), str(fila["destinationName"])])
@@ -64,25 +73,43 @@ def corredores_afectados(df, minimo=2):
         axis=1,
     )
 
-    afectados = []
+    filas = []
     for corredor, grupo in anomalos.groupby("corredor"):
-        if len(grupo) >= minimo:
-            afectados.append((corredor, grupo.sort_values("delayMinutes", ascending=False)))
-
-    if not afectados:
-        return "No hay corredores con varios trenes anómalos ahora mismo."
-
-    # Primero el corredor con más trenes y, a igualdad, el de mayor retraso
-    afectados.sort(key=lambda par: (-len(par[1]), -par[1]["delayMinutes"].max()))
-
-    texto = f"Corredores con varios trenes anómalos: {len(afectados)}.\n"
-    for corredor, grupo in afectados:
+        if len(grupo) < minimo:
+            continue
+        grupo = grupo.sort_values("delayMinutes", ascending=False)
         peor = grupo["delayMinutes"].max()
-        trenes = ", ".join(
+        detalle = ", ".join(
             f"{fila['trainCode']} ({fila['delayMinutes']} min)" for _, fila in grupo.iterrows()
         )
+        filas.append({
+            "corredor": corredor,
+            "trenes": len(grupo),
+            "peor_retraso": peor,
+            "gravedad": nivel_gravedad(peor),
+            "detalle": detalle,
+        })
+
+    tabla = pd.DataFrame(filas, columns=COLUMNAS_CORREDORES)
+    tabla = tabla.sort_values(
+        ["trenes", "peor_retraso", "corredor"], ascending=[False, False, True]
+    )
+    return tabla.reset_index(drop=True)
+
+
+def corredores_afectados(df, minimo=2):
+    """Texto con los corredores donde hay varios trenes con retraso anómalo.
+
+    Sale de tabla_corredores, así el agente y el panel usan el mismo cálculo.
+    """
+    tabla = tabla_corredores(df, minimo)
+    if tabla.empty:
+        return "No hay corredores con varios trenes anómalos ahora mismo."
+
+    texto = f"Corredores con varios trenes anómalos: {len(tabla)}.\n"
+    for fila in tabla.itertuples(index=False):
         texto += (
-            f"- {corredor}: {len(grupo)} trenes anómalos, peor retraso {peor} min "
-            f"(gravedad {nivel_gravedad(peor)}). Trenes: {trenes}\n"
+            f"- {fila.corredor}: {fila.trenes} trenes anómalos, peor retraso {fila.peor_retraso} min "
+            f"(gravedad {fila.gravedad}). Trenes: {fila.detalle}\n"
         )
     return texto

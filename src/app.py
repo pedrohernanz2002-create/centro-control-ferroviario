@@ -1,11 +1,24 @@
 import streamlit as st
 
 from datos_trenes import obtener_flota, edad_datos_s
-from analisis import trenes_anomalos, limite_anomalo, nivel_gravedad, UMBRAL_GRAVE
+from analisis import (
+    trenes_anomalos,
+    limite_anomalo,
+    nivel_gravedad,
+    tabla_corredores,
+    UMBRAL_GRAVE,
+)
 from agente import preguntar_agente
 from panel_metricas import mostrar_metricas
 
 COLORES = {"leve": "#1f77b4", "media": "#ff9800", "grave": "#d62728"}
+NOMBRES_CORREDORES = {
+    "corredor": "Corredor",
+    "trenes": "Trenes anómalos",
+    "peor_retraso": "Peor retraso (min)",
+    "gravedad": "Gravedad",
+    "detalle": "Trenes (retraso)",
+}
 
 st.set_page_config(page_title="Centro de control ferroviario", layout="wide")
 
@@ -39,6 +52,18 @@ else:
             f"Tren {tren['trainCode']} ({tren['originName']} → {tren['destinationName']}): "
             f"{tren['delayMinutes']} min, gravedad {nivel_gravedad(tren['delayMinutes'])}"
         )
+
+st.subheader("Incidencias que afectan a varios servicios")
+corredores = tabla_corredores(df)
+if corredores.empty:
+    st.success("No hay corredores con varios trenes con retraso anómalo.")
+else:
+    st.warning(
+        f"Corredores con varios trenes con retraso anómalo: {len(corredores)}. "
+        "Posible incidencia que afecta a varios servicios."
+    )
+    st.dataframe(corredores.rename(columns=NOMBRES_CORREDORES), hide_index=True)
+st.caption("Corredor: trenes con los mismos dos extremos (origen y destino), en cualquier sentido.")
 
 st.subheader("Trenes con retraso anómalo")
 columnas = ["trainCode", "originName", "destinationName", "delayMinutes", "nextStationName"]
