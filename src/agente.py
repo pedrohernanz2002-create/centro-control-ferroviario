@@ -10,7 +10,7 @@ from herramientas import (
     buscar_protocolo,
 )
 from guardrails import comprobar_pregunta, comprobar_respuesta
-from monitorizacion import registrar
+from monitorizacion import ContadorModelo, registrar
 from reglas import minutos_para_protocolo
 
 HERRAMIENTAS = [
@@ -25,6 +25,10 @@ POR_NOMBRE = {h.name: h for h in HERRAMIENTAS}
 DIRECTAS = {"clasificar_retraso", "que_hacer_ante_retraso", "consultar_corredores_afectados", "consultar_trenes_anomalos"}
 MAX_ITER = 5
 MARCA_FUENTES = "Fuentes consultadas:"
+MENSAJE_ERROR = (
+    "No he podido responder por un error del sistema. "
+    "Comprueba que Ollama está en marcha y vuelve a intentarlo."
+)
 
 SISTEMA = (
     "Eres un asistente de un centro de control ferroviario. "
@@ -63,7 +67,11 @@ def _respuesta_directa(resultado, evento):
     return final
 
 
-def _ejecutar(pregunta, evento):
+def _ejecutar(pregunta, evento, config=None):
+    """Responde a la pregunta y apunta en evento lo que ha pasado. config lleva el
+    contador de uso del modelo, que LangChain avisa en cada llamada al modelo."""
+    config = config or {}
+
     # Guardrail de entrada: antes de llamar al modelo
     permitida, motivo = comprobar_pregunta(pregunta)
     if not permitida:
@@ -80,7 +88,7 @@ def _ejecutar(pregunta, evento):
         evento["herramientas"].append(nombre)
         evento["eleccion"] = "regla"
         try:
-            resultado = str(que_hacer_ante_retraso.invoke({"minutos": minutos}))
+            resultado = str(que_hacer_ante_retraso.invoke({"minutos": minutos}, config=config))
             return _respuesta_directa(resultado, evento)
         except Exception as fallo:
             # Si la herramienta falla, se sigue por el camino normal, con el modelo
@@ -95,7 +103,7 @@ def _ejecutar(pregunta, evento):
     fuentes = ""  # las fuentes las añade el código, no el modelo
 
     for paso in range(MAX_ITER):
-        respuesta = llm.invoke(mensajes)
+        respuesta = llm.invoke(mensajes, config=config)
         mensajes.append(respuesta)
 
         if not respuesta.tool_calls:
@@ -128,7 +136,7 @@ def _ejecutar(pregunta, evento):
                 evento["herramientas"].append(llamada["name"])
                 evento["eleccion"] = "modelo"
                 try:
-                    resultado = POR_NOMBRE[llamada["name"]].invoke(llamada["args"])
+                    resultado = POR_NOMBRE[llamada["name"]].invoke(llamada["args"], config=config)
                 except Exception as fallo:
                     evento["errores_herramienta"] += 1
                     error = True
@@ -156,7 +164,16 @@ def preguntar_agente(pregunta):
         "herramientas": [],
         "errores_herramienta": 0,
     }
-    respuesta = _ejecutar(pregunta, evento)
+    contador = ContadorModelo()
+    try:
+        respuesta = _ejecutar(pregunta, evento, config={"callbacks": [contador]})
+    except Exception as fallo:
+        # Por ejemplo, Ollama parado: se registra el error y se avisa, sin tumbar la web
+        print(f"[error] {type(fallo).__name__}: {fallo}")
+        evento["resultado"] = "error"
+        evento["error"] = f"{type(fallo).__name__}: {fallo}"[:200]
+        respuesta = MENSAJE_ERROR
+    evento.update(contador.como_evento())
     evento["duracion_s"] = round(time.perf_counter() - inicio, 1)
     registrar(evento)
     return respuesta
