@@ -35,6 +35,7 @@ NUM_CTX = leer_entero("NUM_CTX", 4096)  # ventana de contexto del agente
 RUTA_CHROMA = str(RAIZ / os.getenv("RUTA_CHROMA", "chroma_db"))
 CARPETA_DOCS = RAIZ / os.getenv("CARPETA_DOCS", "docs")
 CARPETA_CAPTURAS = RAIZ / os.getenv("CARPETA_CAPTURAS", "data/raw")
+RUTA_ESTACIONES = RAIZ / os.getenv("RUTA_ESTACIONES", "data/processed/estaciones_limpio.csv")
 
 # Datos en directo
 URL_FLOTA = os.getenv("URL_FLOTA", "https://radardetrenes.com/api/v1/fleet")

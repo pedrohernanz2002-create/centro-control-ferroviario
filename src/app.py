@@ -1,3 +1,4 @@
+import pandas as pd
 import streamlit as st
 
 from datos_trenes import obtener_flota, edad_datos_s
@@ -9,6 +10,7 @@ from analisis import (
     UMBRAL_GRAVE,
 )
 from agente import preguntar_agente
+from estaciones import cargar_estaciones, dentro_de_espana
 from panel_metricas import mostrar_metricas
 
 COLORES = {"leve": "#1f77b4", "media": "#ff9800", "grave": "#d62728"}
@@ -69,18 +71,25 @@ st.subheader("Trenes con retraso anómalo")
 columnas = ["trainCode", "originName", "destinationName", "delayMinutes", "nextStationName"]
 st.dataframe(anomalos[columnas], hide_index=True)
 
-st.subheader("Mapa de trenes")
+st.subheader("Mapa de trenes y estaciones")
 posiciones = df.dropna(subset=["latitude", "longitude"])
 # Solo los trenes dentro de España (rectángulo aproximado) para que el mapa no se aleje
-en_espana = posiciones[
-    posiciones["latitude"].between(35, 45) & posiciones["longitude"].between(-10, 5)
-].copy()
+en_espana = posiciones[dentro_de_espana(posiciones["latitude"], posiciones["longitude"])].copy()
 en_espana["color"] = en_espana["delayMinutes"].fillna(0).map(
     lambda minutos: COLORES[nivel_gravedad(minutos)]
 )
-st.map(en_espana, latitude="latitude", longitude="longitude", color="color", size=5000, zoom=5)
+en_espana["size"] = 5000
+estaciones = cargar_estaciones()
+# Las estaciones primero, para que los trenes se pinten encima
+capas = pd.concat(
+    [estaciones[["latitude", "longitude", "color", "size"]],
+     en_espana[["latitude", "longitude", "color", "size"]]],
+    ignore_index=True,
+)
+st.map(capas, latitude="latitude", longitude="longitude", color="color", size="size", zoom=5)
 st.caption(
-    f"Azul: leve (menos de 30 min) · Naranja: media (30-59) · Rojo: grave (60 o más). "
+    f"Gris: estaciones ({len(estaciones)}). Trenes: azul, leve (menos de 30 min) · "
+    f"naranja, media (30-59) · rojo, grave (60 o más). "
     f"Trenes fuera del mapa: {len(df) - len(en_espana)}."
 )
 
